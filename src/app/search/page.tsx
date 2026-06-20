@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import VideoCard from '@/components/VideoCard';
 import { Loader2, Search, PlaySquare, ListMusic, Globe, EyeOff, Lock, Play } from 'lucide-react';
@@ -74,7 +74,7 @@ function PlaylistCard({ pl }: { pl: any }) {
   );
 }
 
-export default function SearchPage() {
+function SearchContent() {
   const searchParams = useSearchParams();
   const q = searchParams?.get('q') || '';
 
@@ -209,5 +209,17 @@ export default function SearchPage() {
         )
       )}
     </main>
+  );
+}
+
+export default function SearchPage() {
+  return (
+    <Suspense fallback={
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full mt-16 flex items-center justify-center py-20">
+        <Loader2 className="w-10 h-10 animate-spin text-primary" />
+      </main>
+    }>
+      <SearchContent />
+    </Suspense>
   );
 }

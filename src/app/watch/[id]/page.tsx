@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, Suspense } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import VideoPlayer from '@/components/VideoPlayer';
@@ -109,7 +109,7 @@ const PRIVACY_ICONS: Record<string, React.ReactNode> = {
   private: <Lock className="w-3 h-3 text-red-400" />,
 };
 
-export default function WatchPage() {
+function WatchContent() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -611,5 +611,17 @@ export default function WatchPage() {
         videoTitle={video?.title}
       />
     </main>
+  );
+}
+
+export default function WatchPage() {
+  return (
+    <Suspense fallback={
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full mt-16 flex items-center justify-center py-20">
+        <Loader2 className="w-10 h-10 animate-spin text-primary" />
+      </main>
+    }>
+      <WatchContent />
+    </Suspense>
   );
 }
