@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase, safeGetSession } from '@/lib/supabase';
-import { API_URL } from '@/lib/config';
+import { API_URL, getThumbnailUrl } from '@/lib/config';
 import { User, Mail, Calendar, LogOut, Settings, Shield, Heart, Loader2, Play } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -37,7 +37,7 @@ export default function ProfilePage() {
       author: v.author || 'Creador Anónimo',
       views: v.views || 0,
       duration: v.duration_sec ? `${Math.floor(v.duration_sec / 60)}:${(v.duration_sec % 60).toString().padStart(2, '0')}` : '00:00',
-      thumbnailUrl: v.thumbnail_key ? `${API_URL}/uploads/${v.thumbnail_key}` : 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1280&auto=format&fit=crop',
+      thumbnailUrl: getThumbnailUrl(v.thumbnail_key),
       category: v.category_type || 'other',
       isCached: v.cache_status === 'cached',
       isFavorite: v.is_favorite !== undefined ? v.is_favorite : true
@@ -349,7 +349,7 @@ export default function ProfilePage() {
                 title={playlist.title}
                 ownerName={playlist.owner_name || displayUsername}
                 videoCount={playlist.video_count || 0}
-                 coverThumbnail={playlist.cover_thumbnail ? `${API_URL}/uploads/${playlist.cover_thumbnail}` : undefined}
+                 coverThumbnail={getThumbnailUrl(playlist.cover_thumbnail)}
                 isFavorite={false} // Since these are your own, maybe you don't care about favorite status here, or we can leave it false
                 onToggleFavorite={async () => {}}
               />
@@ -403,7 +403,7 @@ export default function ProfilePage() {
                 title={playlist.title}
                 ownerName={playlist.owner_name}
                 videoCount={playlist.video_count}
-                 coverThumbnail={playlist.cover_thumbnail ? `${API_URL}/uploads/${playlist.cover_thumbnail}` : undefined}
+                 coverThumbnail={getThumbnailUrl(playlist.cover_thumbnail)}
                 isFavorite={playlist.is_favorite}
                 onToggleFavorite={async () => {
                   try {

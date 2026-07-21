@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import VideoCard from '@/components/VideoCard';
 import { Loader2, Search, PlaySquare, ListMusic, Globe, EyeOff, Lock, Play } from 'lucide-react';
 import { safeGetSession } from '@/lib/supabase';
-import { API_URL } from '@/lib/config';
+import { API_URL, getThumbnailUrl } from '@/lib/config';
 import Link from 'next/link';
 import Image from 'next/image';
 
@@ -33,7 +33,7 @@ function PlaylistCard({ pl }: { pl: any }) {
       <div className="relative aspect-video rounded-xl overflow-hidden bg-card-border border border-white/5 shadow-lg group-hover:shadow-primary/20 transition-all duration-300">
         {cover ? (
           <Image
-            src={`${API_URL}/uploads/${cover}`}
+            src={getThumbnailUrl(cover)}
             alt={pl.title}
             fill
             className="object-cover transition-transform duration-500 group-hover:scale-105"
@@ -108,7 +108,7 @@ function SearchContent() {
             author: v.author || 'Creador Anónimo',
             views: v.views || 0,
             duration: v.duration_sec ? `${Math.floor(v.duration_sec / 60)}:${(v.duration_sec % 60).toString().padStart(2, '0')}` : '00:00',
-             thumbnailUrl: v.thumbnail_key ? `${API_URL}/uploads/${v.thumbnail_key}` : 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1280&auto=format&fit=crop',
+             thumbnailUrl: getThumbnailUrl(v.thumbnail_key),
             category: v.category_type || 'other',
             isCached: v.cache_status === 'cached',
             isFavorite: v.is_favorite,

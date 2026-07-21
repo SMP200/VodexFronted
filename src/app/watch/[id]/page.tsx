@@ -7,7 +7,7 @@ import VideoPlayer from '@/components/VideoPlayer';
 import VideoCard from '@/components/VideoCard';
 import PlaylistModal from '@/components/PlaylistModal';
 import { safeGetSession } from '@/lib/supabase';
-import { API_URL } from '@/lib/config';
+import { API_URL, getThumbnailUrl } from '@/lib/config';
 import {
   Heart, Eye, Clock, Share2, ChevronLeft, Loader2, Tag, User, Calendar,
   Zap, Radio, ListMusic, ChevronRight, Shuffle, ListOrdered, SkipForward,
@@ -296,9 +296,7 @@ function WatchContent() {
     );
   }
 
-  const thumbnailUrl = video?.thumbnail_key
-    ? `${API_URL}/uploads/${video.thumbnail_key}`
-    : 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1280&auto=format&fit=crop';
+  const thumbnailUrl = getThumbnailUrl(video?.thumbnail_key);
 
   const hasPrev = currentIndexInOrder > 0;
   const hasNext = currentIndexInOrder !== -1 && currentIndexInOrder < playbackOrderRef.current.length - 1;
@@ -544,7 +542,7 @@ function WatchContent() {
                         <div className="relative w-16 aspect-video rounded-md overflow-hidden bg-black/30 flex-shrink-0">
                           {pv.thumbnail_key ? (
                             <Image
-                              src={`${API_URL}/uploads/${pv.thumbnail_key}`}
+                              src={getThumbnailUrl(pv.thumbnail_key)}
                               alt={pv.title}
                               fill
                               className="object-cover"
@@ -588,7 +586,7 @@ function WatchContent() {
                     duration={formatDuration(v.duration_sec)}
                     thumbnailUrl={
                       v.thumbnail_key
-                        ? `${API_URL}/uploads/${v.thumbnail_key}`
+                        ? getThumbnailUrl(v.thumbnail_key)
                         : 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=640&auto=format&fit=crop'
                     }
                     category={v.category_type ?? 'other'}

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import VideoCard from '@/components/VideoCard';
 import { Sparkles, Loader2, PlaySquare } from 'lucide-react';
 import { supabase, safeGetSession } from '@/lib/supabase';
-import { API_URL } from '@/lib/config';
+import { API_URL, getThumbnailUrl } from '@/lib/config';
 
 // Mock fallback data to keep the UI beautiful if database is empty
 const MOCK_FALLBACK_VIDEOS = [
@@ -104,7 +104,7 @@ export default function Home() {
             author: v.author || 'Creador Anónimo',
             views: v.views || 0,
             duration: v.duration_sec ? `${Math.floor(v.duration_sec / 60)}:${(v.duration_sec % 60).toString().padStart(2, '0')}` : '00:00',
-            thumbnailUrl: v.thumbnail_key ? `${API_URL}/uploads/${v.thumbnail_key}` : 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1280&auto=format&fit=crop',
+            thumbnailUrl: getThumbnailUrl(v.thumbnail_key),
             category: v.category_type || 'other',
             isCached: v.cache_status === 'cached',
             isFavorite: v.is_favorite

@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { safeGetSession } from '@/lib/supabase';
-import { API_URL } from '@/lib/config';
+import { API_URL, getThumbnailUrl } from '@/lib/config';
 import {
   ChevronLeft, ListMusic, Globe, EyeOff, Lock, Play, Shuffle,
   GripVertical, Ban, Unlock, Trash2, Loader2, Edit2, Check, X,
@@ -304,7 +304,7 @@ export default function PlaylistPage() {
         <div className="w-full md:w-52 h-40 md:h-40 rounded-2xl overflow-hidden bg-gradient-to-br from-violet-600/30 to-pink-600/30 border border-white/10 flex items-center justify-center flex-shrink-0 relative">
           {playlist.videos[0]?.thumbnail_key ? (
             <Image
-              src={`${API_URL}/uploads/${playlist.videos[0].thumbnail_key}`}
+              src={getThumbnailUrl(playlist.videos[0].thumbnail_key)}
               alt="Playlist cover"
               fill
               className="object-cover"
@@ -470,7 +470,7 @@ export default function PlaylistPage() {
               >
                 {v.thumbnail_key ? (
                   <Image
-                    src={`${API_URL}/uploads/${v.thumbnail_key}`}
+                    src={getThumbnailUrl(v.thumbnail_key)}
                     alt={v.title}
                     fill
                     className="object-cover"

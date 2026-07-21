@@ -196,6 +196,7 @@ export default function UploadPage() {
 
       const xhr = new XMLHttpRequest();
       let processingInterval: any = null;
+      let pollInterval: any = null;
 
       xhr.upload.addEventListener('progress', (e) => {
         if (e.lengthComputable) {
@@ -206,23 +207,53 @@ export default function UploadPage() {
 
       xhr.upload.addEventListener('load', () => {
         updateBulkStatus(index, 'processing', 85);
-        processingInterval = setInterval(() => {
-          setBulkVideos(prev => {
-            const copy = [...prev];
-            const p = copy[index].progress;
-            if (p >= 99) return copy;
-            const diff = 99.5 - p;
-            copy[index].progress = parseFloat((p + Math.max(0.05, diff * 0.08)).toFixed(1));
-            return copy;
-          });
-        }, 800);
       });
 
-      xhr.addEventListener('load', () => {
-        if (processingInterval) clearInterval(processingInterval);
+      xhr.addEventListener('load', async () => {
         if (xhr.status >= 200 && xhr.status < 300) {
-          updateBulkStatus(index, 'done', 100);
-          resolve();
+          try {
+            const resData = JSON.parse(xhr.responseText);
+            const videoId = resData.videoId;
+            
+            // Simular progreso de procesamiento de fondo
+            processingInterval = setInterval(() => {
+              setBulkVideos(prev => {
+                const copy = [...prev];
+                const p = copy[index].progress;
+                if (p >= 99) return copy;
+                const diff = 99.5 - p;
+                copy[index].progress = parseFloat((p + Math.max(0.05, diff * 0.08)).toFixed(1));
+                return copy;
+              });
+            }, 800);
+
+            // Iniciar Polling
+            pollInterval = setInterval(async () => {
+              try {
+                const checkRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/videos/${videoId}`, {
+                  headers: { 'Authorization': `Bearer ${session.access_token}` }
+                });
+                if (checkRes.ok) {
+                  const checkData = await checkRes.json();
+                  if (checkData.telegram_file_id && checkData.telegram_file_id !== 'uploading') {
+                    clearInterval(pollInterval);
+                    if (processingInterval) clearInterval(processingInterval);
+                    
+                    if (checkData.telegram_file_id === 'error') {
+                      updateBulkStatus(index, 'error', 0, 'Error interno al procesar');
+                    } else {
+                      updateBulkStatus(index, 'done', 100);
+                    }
+                    resolve();
+                  }
+                }
+              } catch (e) {}
+            }, 3000);
+
+          } catch (e) {
+            updateBulkStatus(index, 'error', 0, 'Respuesta inválida del servidor');
+            resolve();
+          }
         } else {
           let msg = 'Error al subir el vídeo';
           try { msg = JSON.parse(xhr.responseText)?.error || msg; } catch { }
@@ -232,7 +263,6 @@ export default function UploadPage() {
       });
 
       xhr.addEventListener('error', () => {
-        if (processingInterval) clearInterval(processingInterval);
         updateBulkStatus(index, 'error', 0, 'No se pudo conectar con el servidor.');
         resolve(); 
       });
@@ -290,9 +320,9 @@ export default function UploadPage() {
         formData.append('thumbnail', thumbnailFile);
       }
 
-      // Usamos XMLHttpRequest para tener barra de progreso real
       const xhr = new XMLHttpRequest();
       let processingInterval: any = null;
+      let pollInterval: any = null;
 
       // 1. Progreso de subida física (0% a 85%)
       xhr.upload.addEventListener('progress', (e) => {
@@ -302,29 +332,58 @@ export default function UploadPage() {
         }
       });
 
-      // 2. Cuando termina de subirse el archivo al servidor (comienza procesamiento FFmpeg)
+      // 2. Cuando termina de subirse el archivo al servidor
       xhr.upload.addEventListener('load', () => {
         setUploadState('processing');
         setProgress(85.0);
-
-        processingInterval = setInterval(() => {
-          setProgress(prev => {
-            if (prev >= 99) return 99;
-            // Algoritmo de Zenón para avance perpetuo con decimales fluidos
-            const diff = 99.5 - prev;
-            const step = Math.max(0.05, diff * 0.08);
-            return parseFloat((prev + step).toFixed(1));
-          });
-        }, 800);
       });
 
-      // 3. Cuando el servidor termina de procesar y responde
-      xhr.addEventListener('load', () => {
-        if (processingInterval) clearInterval(processingInterval);
-
+      // 3. Cuando el servidor responde (HTTP 202 Inmediato)
+      xhr.addEventListener('load', async () => {
         if (xhr.status >= 200 && xhr.status < 300) {
-          setProgress(100);
-          setUploadState('done');
+          try {
+            const resData = JSON.parse(xhr.responseText);
+            const videoId = resData.videoId;
+            setUploadState('processing');
+            
+            // Simular progreso de procesamiento
+            processingInterval = setInterval(() => {
+              setProgress(prev => {
+                if (prev >= 99) return 99;
+                const diff = 99.5 - prev;
+                const step = Math.max(0.05, diff * 0.08);
+                return parseFloat((prev + step).toFixed(1));
+              });
+            }, 800);
+
+            // Iniciar Polling
+            pollInterval = setInterval(async () => {
+              try {
+                const checkRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/videos/${videoId}`, {
+                  headers: { 'Authorization': `Bearer ${session.access_token}` }
+                });
+                if (checkRes.ok) {
+                  const checkData = await checkRes.json();
+                  if (checkData.telegram_file_id && checkData.telegram_file_id !== 'uploading') {
+                    clearInterval(pollInterval);
+                    if (processingInterval) clearInterval(processingInterval);
+
+                    if (checkData.telegram_file_id === 'error') {
+                      setUploadError('Ocurrió un error en el servidor al subir a Telegram.');
+                      setUploadState('error');
+                    } else {
+                      setProgress(100);
+                      setUploadState('done');
+                    }
+                  }
+                }
+              } catch (e) {}
+            }, 3000);
+
+          } catch (e) {
+            setUploadError('Respuesta inválida del servidor');
+            setUploadState('error');
+          }
         } else {
           let msg = 'Error al subir el vídeo';
           try { msg = JSON.parse(xhr.responseText)?.error || msg; } catch { }
@@ -335,7 +394,6 @@ export default function UploadPage() {
 
       // 4. En caso de error de red
       xhr.addEventListener('error', () => {
-        if (processingInterval) clearInterval(processingInterval);
         setUploadError('No se pudo conectar con el servidor. ¿Está el backend corriendo?');
         setUploadState('error');
       });
