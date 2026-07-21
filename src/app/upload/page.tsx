@@ -212,44 +212,8 @@ export default function UploadPage() {
       xhr.addEventListener('load', async () => {
         if (xhr.status >= 200 && xhr.status < 300) {
           try {
-            const resData = JSON.parse(xhr.responseText);
-            const videoId = resData.videoId;
-            
-            // Simular progreso de procesamiento de fondo
-            processingInterval = setInterval(() => {
-              setBulkVideos(prev => {
-                const copy = [...prev];
-                const p = copy[index].progress;
-                if (p >= 99) return copy;
-                const diff = 99.5 - p;
-                copy[index].progress = parseFloat((p + Math.max(0.05, diff * 0.08)).toFixed(1));
-                return copy;
-              });
-            }, 800);
-
-            // Iniciar Polling
-            pollInterval = setInterval(async () => {
-              try {
-                const checkRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/videos/${videoId}`, {
-                  headers: { 'Authorization': `Bearer ${session.access_token}` }
-                });
-                if (checkRes.ok) {
-                  const checkData = await checkRes.json();
-                  if (checkData.telegram_file_id && checkData.telegram_file_id !== 'uploading') {
-                    clearInterval(pollInterval);
-                    if (processingInterval) clearInterval(processingInterval);
-                    
-                    if (checkData.telegram_file_id === 'error') {
-                      updateBulkStatus(index, 'error', 0, 'Error interno al procesar');
-                    } else {
-                      updateBulkStatus(index, 'done', 100);
-                    }
-                    resolve();
-                  }
-                }
-              } catch (e) {}
-            }, 3000);
-
+            updateBulkStatus(index, 'done', 100);
+            resolve();
           } catch (e) {
             updateBulkStatus(index, 'error', 0, 'Respuesta inválida del servidor');
             resolve();
@@ -342,44 +306,8 @@ export default function UploadPage() {
       xhr.addEventListener('load', async () => {
         if (xhr.status >= 200 && xhr.status < 300) {
           try {
-            const resData = JSON.parse(xhr.responseText);
-            const videoId = resData.videoId;
-            setUploadState('processing');
-            
-            // Simular progreso de procesamiento
-            processingInterval = setInterval(() => {
-              setProgress(prev => {
-                if (prev >= 99) return 99;
-                const diff = 99.5 - prev;
-                const step = Math.max(0.05, diff * 0.08);
-                return parseFloat((prev + step).toFixed(1));
-              });
-            }, 800);
-
-            // Iniciar Polling
-            pollInterval = setInterval(async () => {
-              try {
-                const checkRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/videos/${videoId}`, {
-                  headers: { 'Authorization': `Bearer ${session.access_token}` }
-                });
-                if (checkRes.ok) {
-                  const checkData = await checkRes.json();
-                  if (checkData.telegram_file_id && checkData.telegram_file_id !== 'uploading') {
-                    clearInterval(pollInterval);
-                    if (processingInterval) clearInterval(processingInterval);
-
-                    if (checkData.telegram_file_id === 'error') {
-                      setUploadError('Ocurrió un error en el servidor al subir a Telegram.');
-                      setUploadState('error');
-                    } else {
-                      setProgress(100);
-                      setUploadState('done');
-                    }
-                  }
-                }
-              } catch (e) {}
-            }, 3000);
-
+            setProgress(100);
+            setUploadState('done');
           } catch (e) {
             setUploadError('Respuesta inválida del servidor');
             setUploadState('error');
@@ -443,8 +371,8 @@ export default function UploadPage() {
         <div className="w-20 h-20 mx-auto mb-6 rounded-3xl bg-green-500/10 border border-green-500/20 flex items-center justify-center">
           <CheckCircle2 className="w-10 h-10 text-green-400" />
         </div>
-        <h1 className="text-3xl font-bold text-foreground mb-2">¡Vídeo subido!</h1>
-        <p className="text-gray-400 mb-8">Tu vídeo se ha procesado y ya está disponible en la plataforma.</p>
+        <h1 className="text-3xl font-bold text-foreground mb-2">¡Vídeo subido al servidor!</h1>
+        <p className="text-gray-400 mb-8">Tu vídeo se está procesando en segundo plano. Puedes salir de esta página con total seguridad y te notificaremos cuando esté listo.</p>
         <div className="flex gap-3 justify-center">
           <button onClick={resetForm} className="px-6 py-3 border border-white/10 rounded-full text-gray-300 hover:text-white transition-colors text-sm font-medium">
             Subir otro

@@ -2,19 +2,8 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import {
-  Play,
-  Pause,
-  Volume2,
-  VolumeX,
-  Maximize,
-  Minimize,
-  SkipBack,
-  SkipForward,
-  Settings,
-  Loader2,
-  Zap,
-  Radio,
-  Layers,
+  Play, Pause, Volume2, VolumeX, Maximize, Minimize,
+  SkipBack, SkipForward, Settings, Loader2, Zap, Radio, Layers,
 } from 'lucide-react';
 import { safeGetSession } from '@/lib/supabase';
 import { API_URL } from '@/lib/config';
@@ -43,22 +32,38 @@ function formatTime(seconds: number): string {
 }
 
 export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPlay = true }: VideoPlayerProps) {
-  const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
   const controlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Dual Video Refs for Double Buffering
+  const videoRefA = useRef<HTMLVideoElement>(null);
+  const videoRefB = useRef<HTMLVideoElement>(null);
+
   // Stream state
-  const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [streamType, setStreamType] = useState<'redirect' | 'proxy' | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Multi-part state
   const [parts, setParts] = useState<VideoPart[]>([]);
-  const [currentPartIndex, setCurrentPartIndex] = useState(0);
   const isMultiPart = parts.length > 1;
   const switchingPartRef = useRef(false);
+  const preloadedPartRef = useRef<number | null>(null); // Keeps track of what is preloaded
+
+  // Dual Player State
+  const [activePlayer, setActivePlayer] = useState<'A' | 'B'>('A');
+  const [streamUrlA, setStreamUrlA] = useState<string | null>(null);
+  const [streamUrlB, setStreamUrlB] = useState<string | null>(null);
+  const [partIndexA, setPartIndexA] = useState(0);
+  const [partIndexB, setPartIndexB] = useState(0);
+
+  // Derived active state
+  const currentPartIndex = activePlayer === 'A' ? partIndexA : partIndexB;
+
+  const getActiveVideo = useCallback(() => {
+    return activePlayer === 'A' ? videoRefA.current : videoRefB.current;
+  }, [activePlayer]);
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -77,8 +82,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
   const [showSettings, setShowSettings] = useState(false);
   const [qualityLabel, setQualityLabel] = useState<string | null>(null);
 
-  // ── Multi-part calculations ──
-  // Total duration across all parts (from server metadata)
+  // Total duration across all parts
   const totalDuration = isMultiPart
     ? parts.reduce((sum, p) => sum + (p.duration_sec || 0), 0)
     : partDuration;
@@ -88,13 +92,9 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     ? parts.slice(0, currentPartIndex).reduce((sum, p) => sum + (p.duration_sec || 0), 0)
     : 0;
 
-  // Global current time
   const globalCurrentTime = partOffset + currentTime;
-
-  // Global progress percentage
   const progress = totalDuration > 0 ? (globalCurrentTime / totalDuration) * 100 : 0;
 
-  // ── Build stream URL for a specific part ──
   const buildStreamUrl = useCallback((partNumber?: number) => {
     if (partNumber !== undefined) {
       return `${API_URL}/api/videos/${videoId}/stream?part=${partNumber}`;
@@ -113,26 +113,24 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     const fetchPlayUrl = async () => {
       setIsLoading(true);
       setError(null);
-      setCurrentPartIndex(0);
+      setPartIndexA(0);
       try {
         const res = await fetch(`${API_URL}/api/videos/${videoId}/play`);
         if (!res.ok) throw new Error('No se pudo obtener la URL de reproducción');
         const data = await res.json();
 
-        // Store parts info
         const fetchedParts: VideoPart[] = data.parts || [];
         setParts(fetchedParts);
 
         if (data.type === 'redirect') {
-          setStreamUrl(data.url);
+          setStreamUrlA(data.url);
           setStreamType('redirect');
           setQualityLabel('R2 Cache');
         } else {
-          // If multi-part, start with part 1
           if (fetchedParts.length > 1) {
-            setStreamUrl(buildStreamUrl(fetchedParts[0].part_number));
+            setStreamUrlA(buildStreamUrl(fetchedParts[0].part_number));
           } else {
-            setStreamUrl(`${API_URL}${data.url}`);
+            setStreamUrlA(`${API_URL}${data.url}`);
           }
           setStreamType('proxy');
           setQualityLabel('Stream');
@@ -148,31 +146,27 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
             if (pres.ok) {
               const pdata = await pres.json();
               if (pdata.progress_sec > 0) {
-                // For multi-part: find which part this progress belongs to
                 if (fetchedParts.length > 1) {
                   let accumulated = 0;
                   for (let i = 0; i < fetchedParts.length; i++) {
                     const partDur = fetchedParts[i].duration_sec || 0;
                     if (accumulated + partDur > pdata.progress_sec) {
-                      // This is the part we need
                       if (i > 0) {
-                        setCurrentPartIndex(i);
-                        setStreamUrl(buildStreamUrl(fetchedParts[i].part_number));
+                        setPartIndexA(i);
+                        setStreamUrlA(buildStreamUrl(fetchedParts[i].part_number));
                       }
-                      // Seek within the part after video loads
                       const seekWithin = pdata.progress_sec - accumulated;
                       const waitForLoad = () => {
-                        if (videoRef.current) {
-                          videoRef.current.currentTime = seekWithin;
-                        }
+                        const v = videoRefA.current;
+                        if (v) v.currentTime = seekWithin;
                       };
                       setTimeout(waitForLoad, 500);
                       break;
                     }
                     accumulated += partDur;
                   }
-                } else if (videoRef.current) {
-                  videoRef.current.currentTime = pdata.progress_sec;
+                } else if (videoRefA.current) {
+                  videoRefA.current.currentTime = pdata.progress_sec;
                 }
               }
             }
@@ -189,7 +183,6 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     fetchPlayUrl();
   }, [videoId, buildStreamUrl]);
 
-  // ── Controls auto-hide timer ──
   const resetControlsTimer = useCallback(() => {
     setShowControls(true);
     if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
@@ -208,9 +201,9 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
   useEffect(() => {
     if (!isPlaying) return;
     const interval = setInterval(async () => {
-      if (!videoRef.current) return;
-      // Save global progress (across all parts)
-      const progress_sec = partOffset + videoRef.current.currentTime;
+      const v = getActiveVideo();
+      if (!v) return;
+      const progress_sec = partOffset + v.currentTime;
       if (progress_sec <= 0) return;
       
       try {
@@ -227,15 +220,18 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
       } catch (e) {}
     }, 5000);
     return () => clearInterval(interval);
-  }, [isPlaying, videoId, partOffset]);
+  }, [isPlaying, videoId, partOffset, getActiveVideo]);
 
-  // ── Initial volume sync ──
+  // ── Sync volume ──
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.volume = volume;
-      videoRef.current.muted = volume === 0;
-    }
-  }, [streamUrl]);
+    [videoRefA.current, videoRefB.current].forEach(v => {
+      if (v) {
+        v.volume = volume;
+        v.muted = volume === 0 || isMuted;
+        v.playbackRate = playbackRate;
+      }
+    });
+  }, [volume, isMuted, playbackRate]);
 
   // ── Keyboard shortcuts ──
   useEffect(() => {
@@ -277,8 +273,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying, volume, isMuted]);
+  }, [isPlaying, volume, isMuted, getActiveVideo]);
 
   // ── Fullscreen listener ──
   useEffect(() => {
@@ -287,16 +282,41 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
+  // ── PRELOADING LOGIC (Double Buffering) ──
+  const checkPreload = (v: HTMLVideoElement) => {
+    if (!isMultiPart) return;
+    
+    // Check if we are near the end of the current part (e.g., 8 seconds)
+    if (v.duration - v.currentTime < 8) {
+      const nextIndex = currentPartIndex + 1;
+      if (nextIndex < parts.length && preloadedPartRef.current !== nextIndex) {
+        preloadedPartRef.current = nextIndex;
+        const nextUrl = buildStreamUrl(parts[nextIndex].part_number);
+        console.log(`⏳ [Double Buffer] Preloading part ${nextIndex + 1}`);
+        if (activePlayer === 'A') {
+          setStreamUrlB(nextUrl);
+          setPartIndexB(nextIndex);
+        } else {
+          setStreamUrlA(nextUrl);
+          setPartIndexA(nextIndex);
+        }
+      }
+    }
+  };
+
   // ── Video event handlers ──
-  const handleTimeUpdate = () => {
-    const v = videoRef.current;
+  const handleTimeUpdate = (player: 'A' | 'B') => {
+    if (activePlayer !== player) return; // Ignore events from inactive player
+    
+    const v = player === 'A' ? videoRefA.current : videoRefB.current;
     if (!v) return;
     setCurrentTime(v.currentTime);
+
+    checkPreload(v);
+
     if (v.buffered.length > 0) {
-      // Buffered is relative to current part only
       const partBuffered = (v.buffered.end(v.buffered.length - 1) / v.duration) * 100;
       if (isMultiPart) {
-        // Scale buffer indicator to global timeline
         const currentPartDur = parts[currentPartIndex]?.duration_sec || v.duration;
         const partFraction = currentPartDur / totalDuration;
         const globalBufferOffset = (partOffset / totalDuration) * 100;
@@ -307,13 +327,19 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     }
   };
 
-  const handleLoadedMetadata = () => {
-    const v = videoRef.current;
+  const handleLoadedMetadata = (player: 'A' | 'B') => {
+    if (activePlayer !== player) {
+      // Inactive player just loaded metadata (preloaded)
+      const inactiveV = player === 'A' ? videoRefA.current : videoRefB.current;
+      if (inactiveV) inactiveV.pause(); // Ensure it doesn't play automatically
+      return;
+    }
+
+    const v = player === 'A' ? videoRefA.current : videoRefB.current;
     if (!v) return;
     setPartDuration(v.duration);
     setIsBuffering(false);
 
-    // If we just switched parts, maintain playback
     if (switchingPartRef.current) {
       switchingPartRef.current = false;
       v.play().catch(() => {});
@@ -321,19 +347,14 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
       return;
     }
 
-    // If near the end of single-part video, reset
     if (!isMultiPart && v.currentTime > 0 && v.duration > 0 && v.currentTime >= v.duration - 5) {
       v.currentTime = 0;
       setCurrentTime(0);
-      
       safeGetSession().then(session => {
         if (session) {
           fetch(`${API_URL}/api/progress/${videoId}`, {
             method: 'POST',
-            headers: { 
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${session.access_token}` 
-            },
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
             body: JSON.stringify({ progress_sec: 0 })
           }).catch(() => {});
         }
@@ -341,19 +362,34 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     }
   };
 
-  const handleVideoEnded = async () => {
-    // Multi-part: auto-advance to next part
+  const handleVideoEnded = async (player: 'A' | 'B') => {
+    if (activePlayer !== player) return; // Should not happen
+
     if (isMultiPart && currentPartIndex < parts.length - 1) {
       const nextIndex = currentPartIndex + 1;
-      console.log(`▶️ [VideoPlayer] Advancing to part ${nextIndex + 1}/${parts.length}`);
-      switchingPartRef.current = true;
-      setCurrentPartIndex(nextIndex);
-      setStreamUrl(buildStreamUrl(parts[nextIndex].part_number));
+      console.log(`▶️ [Double Buffer] Seamless switch to part ${nextIndex + 1}`);
+      
+      const nextPlayer = activePlayer === 'A' ? 'B' : 'A';
+      const nextV = nextPlayer === 'A' ? videoRefA.current : videoRefB.current;
+      
+      // Instantly switch and play
+      if (nextV) {
+        nextV.currentTime = 0;
+        nextV.play().catch(() => {});
+      }
+      
+      setActivePlayer(nextPlayer);
       setCurrentTime(0);
+      
+      // Cleanup the old player
+      if (player === 'A') {
+        setStreamUrlA(null);
+      } else {
+        setStreamUrlB(null);
+      }
       return;
     }
 
-    // Last part or single video: truly ended
     setIsPlaying(false);
     setShowControls(true);
     
@@ -362,10 +398,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
       if (session) {
         await fetch(`${API_URL}/api/progress/${videoId}`, {
           method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.access_token}` 
-          },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
           body: JSON.stringify({ progress_sec: 0 })
         });
       }
@@ -374,12 +407,16 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     onEnded?.();
   };
 
-  const handleWaiting = () => setIsBuffering(true);
-  const handleCanPlay = () => setIsBuffering(false);
+  const handleWaiting = (player: 'A' | 'B') => {
+    if (activePlayer === player) setIsBuffering(true);
+  };
+  const handleCanPlay = (player: 'A' | 'B') => {
+    if (activePlayer === player) setIsBuffering(false);
+  };
 
   // ── Playback controls ──
   const togglePlay = () => {
-    const v = videoRef.current;
+    const v = getActiveVideo();
     if (!v) return;
     if (v.paused) {
       v.play();
@@ -392,7 +429,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
   };
 
   const skip = (sec: number) => {
-    const v = videoRef.current;
+    const v = getActiveVideo();
     if (!v) return;
 
     if (!isMultiPart) {
@@ -401,27 +438,20 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
       return;
     }
 
-    // Multi-part: calculate global target
     const globalTarget = globalCurrentTime + sec;
     seekToGlobalTime(globalTarget);
     resetControlsTimer();
   };
 
-  /**
-   * Seeks to a global time position across all parts.
-   * If the target is in a different part, switches to that part.
-   */
   const seekToGlobalTime = (globalTarget: number) => {
     const clampedTarget = Math.max(0, Math.min(totalDuration, globalTarget));
 
     if (!isMultiPart) {
-      if (videoRef.current) {
-        videoRef.current.currentTime = clampedTarget;
-      }
+      const v = getActiveVideo();
+      if (v) v.currentTime = clampedTarget;
       return;
     }
 
-    // Find which part contains the target time
     let accumulated = 0;
     for (let i = 0; i < parts.length; i++) {
       const partDur = parts[i].duration_sec || 0;
@@ -429,20 +459,28 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
         const seekWithin = clampedTarget - accumulated;
         
         if (i === currentPartIndex) {
-          // Same part: just seek
-          if (videoRef.current) {
-            videoRef.current.currentTime = seekWithin;
-          }
+          const v = getActiveVideo();
+          if (v) v.currentTime = seekWithin;
         } else {
-          // Different part: switch and seek
+          // Hard seek to a different part (breaks preloading flow, normal buffering applies)
           switchingPartRef.current = true;
-          setCurrentPartIndex(i);
-          setStreamUrl(buildStreamUrl(parts[i].part_number));
+          preloadedPartRef.current = i; // Prevent auto-preloading immediately
+          
+          if (activePlayer === 'A') {
+            setStreamUrlA(buildStreamUrl(parts[i].part_number));
+            setPartIndexA(i);
+            setStreamUrlB(null); // Clear preload
+          } else {
+            setStreamUrlB(buildStreamUrl(parts[i].part_number));
+            setPartIndexB(i);
+            setStreamUrlA(null);
+          }
           setCurrentTime(0);
-          // Seek after the new source loads
+          
           const trySeek = () => {
-            if (videoRef.current && videoRef.current.readyState >= 1) {
-              videoRef.current.currentTime = seekWithin;
+            const v = getActiveVideo();
+            if (v && v.readyState >= 1) {
+              v.currentTime = seekWithin;
             } else {
               setTimeout(trySeek, 100);
             }
@@ -460,16 +498,17 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
       const v = Math.max(0, Math.min(1, prev + delta));
       if (v > 0) setIsMuted(false);
       localStorage.setItem('user_volume', v.toString());
-      if (videoRef.current) videoRef.current.volume = v;
+      if (videoRefA.current) videoRefA.current.volume = v;
+      if (videoRefB.current) videoRefB.current.volume = v;
       return v;
     });
   }, []);
 
   const toggleMute = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.muted = !isMuted;
-    setIsMuted(!isMuted);
+    const nextMuted = !isMuted;
+    if (videoRefA.current) videoRefA.current.muted = nextMuted || volume === 0;
+    if (videoRefB.current) videoRefB.current.muted = nextMuted || volume === 0;
+    setIsMuted(nextMuted);
   };
 
   const toggleFullscreen = async () => {
@@ -497,15 +536,40 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     setVolume(v);
     if (v > 0) setIsMuted(false);
     localStorage.setItem('user_volume', v.toString());
-    if (videoRef.current) videoRef.current.volume = v;
+    if (videoRefA.current) videoRefA.current.volume = v;
+    if (videoRefB.current) videoRefB.current.volume = v;
   };
 
   const changePlaybackRate = (rate: number) => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.playbackRate = rate;
     setPlaybackRate(rate);
+    if (videoRefA.current) videoRefA.current.playbackRate = rate;
+    if (videoRefB.current) videoRefB.current.playbackRate = rate;
     setShowSettings(false);
+  };
+
+  const renderVideo = (player: 'A' | 'B', streamUrl: string | null) => {
+    if (!streamUrl) return null;
+    const isActive = activePlayer === player;
+    const ref = player === 'A' ? videoRefA : videoRefB;
+    
+    return (
+      <video
+        ref={ref}
+        src={streamUrl}
+        className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-0 ${isActive ? 'opacity-100 relative z-10' : 'opacity-0 z-0'}`}
+        onTimeUpdate={() => handleTimeUpdate(player)}
+        onLoadedMetadata={() => handleLoadedMetadata(player)}
+        onWaiting={() => handleWaiting(player)}
+        onCanPlay={() => handleCanPlay(player)}
+        onPlay={() => { if (isActive) { setIsPlaying(true); resetControlsTimer(); } }}
+        onPause={() => { if (isActive) { setIsPlaying(false); setShowControls(true); } }}
+        onEnded={() => handleVideoEnded(player)}
+        playsInline
+        autoPlay={isActive ? autoPlay : false}
+        preload={isActive ? "metadata" : "auto"}
+        muted={isMuted || volume === 0}
+      />
+    );
   };
 
   return (
@@ -516,22 +580,11 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
       onMouseMove={resetControlsTimer}
       onMouseLeave={() => isPlaying && setShowControls(false)}
     >
-      {streamUrl && !error ? (
-        <video
-          ref={videoRef}
-          src={streamUrl}
-          className="w-full h-full object-contain"
-          onTimeUpdate={handleTimeUpdate}
-          onLoadedMetadata={handleLoadedMetadata}
-          onWaiting={handleWaiting}
-          onCanPlay={handleCanPlay}
-          onPlay={() => { setIsPlaying(true); resetControlsTimer(); }}
-          onPause={() => { setIsPlaying(false); setShowControls(true); }}
-          onEnded={handleVideoEnded}
-          playsInline
-          autoPlay={autoPlay}
-          preload="metadata"
-        />
+      {(streamUrlA || streamUrlB) && !error ? (
+        <div className="w-full h-full relative">
+          {renderVideo('A', streamUrlA)}
+          {renderVideo('B', streamUrlB)}
+        </div>
       ) : (
         <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#0d0d0d] to-[#1a0a2e]">
           {isLoading ? (
@@ -552,14 +605,14 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
       )}
 
       {isBuffering && !isLoading && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
           <div className="w-16 h-16 rounded-full border-4 border-white/10 border-t-violet-500 animate-spin" />
         </div>
       )}
 
-      {streamUrl && !error && (
+      {(streamUrlA || streamUrlB) && !error && (
         <div
-          className="absolute inset-0 flex items-center justify-center cursor-pointer"
+          className="absolute inset-0 flex items-center justify-center cursor-pointer z-30"
           onClick={togglePlay}
         >
           {!isPlaying && !isBuffering && (
@@ -570,9 +623,9 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
         </div>
       )}
 
-      {streamUrl && !error && (
+      {(streamUrlA || streamUrlB) && !error && (
         <div
-          className={`absolute inset-0 flex flex-col justify-end transition-opacity duration-300 pointer-events-none ${
+          className={`absolute inset-0 flex flex-col justify-end transition-opacity duration-300 pointer-events-none z-40 ${
             showControls ? 'opacity-100' : 'opacity-0'
           }`}
         >
@@ -583,7 +636,6 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
               {title && (
                 <p className="text-white font-semibold text-sm truncate max-w-[60%] drop-shadow-lg">{title}</p>
               )}
-              {/* Multi-part indicator */}
               {isMultiPart && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide flex items-center gap-1 bg-white/10 text-gray-300 border border-white/10 flex-shrink-0">
                   <Layers className="w-2.5 h-2.5" />
@@ -604,24 +656,20 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
           </div>
 
           <div className="relative z-10 px-4 pb-4 pointer-events-auto">
-            {/* Progress bar - global across all parts */}
             <div
               ref={progressRef}
               className="relative w-full h-1.5 bg-white/20 rounded-full cursor-pointer mb-3 group/progress"
               onClick={handleProgressClick}
               style={{ height: '5px' }}
             >
-              {/* Buffer indicator */}
               <div
                 className="absolute top-0 left-0 h-full bg-white/30 rounded-full"
                 style={{ width: `${buffered}%` }}
               />
-              {/* Progress indicator */}
               <div
-                className="absolute top-0 left-0 h-full bg-gradient-to-r from-violet-500 to-pink-500 rounded-full transition-all"
+                className="absolute top-0 left-0 h-full bg-gradient-to-r from-violet-500 to-pink-500 rounded-full transition-all duration-75"
                 style={{ width: `${progress}%` }}
               />
-              {/* Part separators (subtle markers on the progress bar) */}
               {isMultiPart && parts.length > 1 && (() => {
                 let acc = 0;
                 return parts.slice(0, -1).map((p, i) => {
@@ -636,7 +684,6 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
                   );
                 });
               })()}
-              {/* Thumb */}
               <div
                 className="absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white rounded-full shadow-lg opacity-0 group-hover/progress:opacity-100 transition-opacity"
                 style={{ left: `calc(${progress}% - 7px)` }}
@@ -696,7 +743,6 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
                 </div>
               </div>
 
-              {/* Time display - shows global time */}
               <span className="text-white/70 text-xs font-mono tabular-nums ml-1">
                 {formatTime(globalCurrentTime)}
                 <span className="text-white/40 mx-1">/</span>
@@ -753,8 +799,8 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
         </div>
       )}
 
-      {streamUrl && !error && !isPlaying && showControls && (
-        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 pointer-events-none">
+      {(streamUrlA || streamUrlB) && !error && !isPlaying && showControls && (
+        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 pointer-events-none z-50">
           <div className="flex gap-2 opacity-50">
             {[
               { key: 'K', label: 'Play' },
