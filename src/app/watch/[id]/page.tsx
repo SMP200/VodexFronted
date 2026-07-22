@@ -127,12 +127,12 @@ function WatchContent() {
 
   const [playlist, setPlaylist] = useState<PlaylistData | null>(null);
   const [playlistLoading, setPlaylistLoading] = useState(false);
-  const playbackOrderRef = useRef<string[]>([]);
+  const [playbackOrder, setPlaybackOrder] = useState<string[]>([]);
   const [isShuffleMode, setIsShuffleMode] = useState(isShuffle);
 
   useEffect(() => {
     if (!playlist) return;
-    const nonBlocked = playlist.videos.filter((v) => !v.is_blocked && !v.is_locally_blocked);
+    const nonBlocked = (playlist.videos || []).filter((v) => !v.is_blocked && !v.is_locally_blocked);
     const seen = new Set<string>();
     const unique = nonBlocked.filter((v) => {
       if (seen.has(v.id)) return false;
@@ -141,13 +141,14 @@ function WatchContent() {
     });
     if (isShuffleMode) {
       const others = unique.filter((v) => v.id !== videoId);
-      playbackOrderRef.current = [videoId, ...shuffleArray(others).map((v) => v.id)];
+      setPlaybackOrder([videoId, ...shuffleArray(others).map((v) => v.id)]);
     } else {
-      playbackOrderRef.current = unique.map((v) => v.id);
+      setPlaybackOrder(unique.map((v) => v.id));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playlist, isShuffleMode]);
 
-  const currentIndexInOrder = playbackOrderRef.current.indexOf(videoId);
+  const currentIndexInOrder = playbackOrder.indexOf(videoId);
 
   const goToVideo = (id: string) => {
     let url = `/watch/${id}`;
@@ -159,13 +160,13 @@ function WatchContent() {
 
   const handlePrev = () => {
     const idx = currentIndexInOrder;
-    if (idx > 0) goToVideo(playbackOrderRef.current[idx - 1]);
+    if (idx > 0) goToVideo(playbackOrder[idx - 1]);
   };
 
   const handleNext = () => {
     const idx = currentIndexInOrder;
-    if (idx !== -1 && idx < playbackOrderRef.current.length - 1) {
-      goToVideo(playbackOrderRef.current[idx + 1]);
+    if (idx !== -1 && idx < playbackOrder.length - 1) {
+      goToVideo(playbackOrder[idx + 1]);
     }
   };
 
@@ -173,12 +174,12 @@ function WatchContent() {
     const newShuffle = !isShuffleMode;
     setIsShuffleMode(newShuffle);
     if (playlist) {
-      const nonBlocked = playlist.videos.filter((v) => !v.is_blocked && !v.is_locally_blocked);
+      const nonBlocked = (playlist.videos || []).filter((v) => !v.is_blocked && !v.is_locally_blocked);
       if (newShuffle) {
         const others = nonBlocked.filter((v) => v.id !== videoId);
-        playbackOrderRef.current = [videoId, ...shuffleArray(others).map((v) => v.id)];
+        setPlaybackOrder([videoId, ...shuffleArray(others).map((v) => v.id)]);
       } else {
-        playbackOrderRef.current = nonBlocked.map((v) => v.id);
+        setPlaybackOrder(nonBlocked.map((v) => v.id));
       }
     }
     let url = `/watch/${videoId}`;
@@ -194,8 +195,8 @@ function WatchContent() {
     if (playlist) {
       if (hasNext) {
         handleNext();
-      } else if (playbackOrderRef.current.length > 0) {
-        goToVideo(playbackOrderRef.current[0]);
+      } else if (playbackOrder.length > 0) {
+        goToVideo(playbackOrder[0]);
       }
     }
   };
@@ -309,7 +310,7 @@ function WatchContent() {
   const thumbnailUrl = getThumbnailUrl(video?.thumbnail_key);
 
   const hasPrev = currentIndexInOrder > 0;
-  const hasNext = currentIndexInOrder !== -1 && currentIndexInOrder < playbackOrderRef.current.length - 1;
+  const hasNext = currentIndexInOrder !== -1 && currentIndexInOrder < playbackOrder.length - 1;
 
   return (
     <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
@@ -336,7 +337,7 @@ function WatchContent() {
                   {playlist.title}
                 </Link>
                 <p className="text-xs text-gray-500">
-                  {currentIndexInOrder + 1} / {playbackOrderRef.current.length} · {isShuffleMode ? 'Aleatorio' : 'En orden'}
+                  {currentIndexInOrder + 1} / {playbackOrder.length} · {isShuffleMode ? 'Aleatorio' : 'En orden'}
                 </p>
               </div>
               {/* Prev / Shuffle / Next */}
@@ -531,8 +532,8 @@ function WatchContent() {
                     <Loader2 className="w-5 h-5 animate-spin text-primary" />
                   </div>
                 ) : (
-                  playbackOrderRef.current.map((vid, idx) => {
-                    const pv = playlist.videos.find((v) => v.id === vid);
+                  playbackOrder.map((vid, idx) => {
+                    const pv = playlist.videos?.find((v) => v.id === vid);
                     if (!pv) return null;
                     const isCurrent = vid === videoId;
                     return (
