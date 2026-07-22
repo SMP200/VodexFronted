@@ -42,8 +42,13 @@ export default function EditProfileModal({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!['image/jpeg', 'image/png'].includes(file.type)) {
+        setError('Solo se permiten imágenes en formato PNG o JPG');
+        return;
+      }
       setAvatarFile(file);
       setAvatarPreview(URL.createObjectURL(file));
+      setError(null);
     }
   };
 
@@ -154,7 +159,7 @@ export default function EditProfileModal({
             <input 
               id="avatar-input" 
               type="file" 
-              accept="image/*" 
+              accept="image/png, image/jpeg" 
               onChange={handleFileChange} 
               className="hidden" 
             />
@@ -166,6 +171,7 @@ export default function EditProfileModal({
             >
               Cambiar foto de perfil
             </button>
+            <p className="text-[10px] text-gray-500 mt-1">Solo PNG o JPG</p>
           </div>
 
           <div>

@@ -73,6 +73,9 @@ export default function UploadPage() {
   const [progress, setProgress] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  // Terms state
+  const [termsAccepted, setTermsAccepted] = useState(false);
+
   // Auth check
   useEffect(() => {
     safeGetSession().then((session) => {
@@ -91,7 +94,8 @@ export default function UploadPage() {
 
   // ── File handlers ───────────────────────────────────────────────
   const validateFile = (f: File): string | null => {
-    if (!f.type.startsWith('video/')) return 'El archivo debe ser un vídeo (MP4, MKV, MOV...)';
+    if (!f.type.startsWith('video/') && !f.size && !f.type.startsWith('audio/')) return 'El archivo debe ser un vídeo o audio válido.';
+    if (!f.type.startsWith('video/') && !f.type.startsWith('audio/')) return 'El archivo debe ser un formato de vídeo o audio válido.';
     if (f.size > MAX_SIZE_BYTES) return `El archivo supera el límite de ${MAX_SIZE_GB} GB`;
     return null;
   };
@@ -146,7 +150,7 @@ export default function UploadPage() {
 
   // ── Bulk Upload Handlers ─────────────────────────────────────────
   const handleBulkFolderSelect = (files: FileList) => {
-    const videoFiles = Array.from(files).filter(f => f.type.startsWith('video/') && f.size <= MAX_SIZE_BYTES);
+    const videoFiles = Array.from(files).filter(f => (f.type.startsWith('video/') || f.type.startsWith('audio/')) && f.size <= MAX_SIZE_BYTES);
     if (videoFiles.length === 0) {
       setFileError('No se encontraron vídeos válidos en la carpeta seleccionada.');
       return;
@@ -348,6 +352,7 @@ export default function UploadPage() {
     setProgress(0);
     setUploadError(null);
     setFileError(null);
+    setTermsAccepted(false);
   };
 
   const formatBytes = (bytes: number) => {
@@ -428,7 +433,7 @@ export default function UploadPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="video/*"
+              accept="video/*, audio/*"
               className="hidden"
               onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
             />
@@ -654,10 +659,26 @@ export default function UploadPage() {
               </div>
             </div>
 
+            {/* Terms and Privacy */}
+            <div className="flex items-start gap-3 mt-6 mb-4 bg-white/5 p-4 rounded-xl border border-white/10">
+              <div className="flex items-center h-5 mt-0.5">
+                <input
+                  id="terms"
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  className="w-4 h-4 rounded bg-black/40 border-white/20 text-primary focus:ring-primary/50 focus:ring-2 cursor-pointer"
+                />
+              </div>
+              <label htmlFor="terms" className="text-sm text-gray-300 cursor-pointer">
+                He leído y acepto la <a href="/privacy" target="_blank" className="text-primary hover:underline">Política de Privacidad</a> y consiento que este contenido sea alojado y procesado por plataformas de terceros de forma temporal o permanente.
+              </label>
+            </div>
+
             {/* Submit */}
             <button
               onClick={handleUpload}
-              disabled={!title.trim()}
+              disabled={!title.trim() || !termsAccepted}
               className="w-full flex items-center justify-center gap-2 py-4 bg-gradient-to-r from-primary to-pink-500 rounded-2xl text-white font-semibold text-base disabled:opacity-40 hover:scale-[1.01] active:scale-[0.99] transition-all shadow-lg shadow-primary/20"
             >
               <Upload className="w-5 h-5" />
@@ -836,6 +857,23 @@ export default function UploadPage() {
                     })}
                   </div>
                 </div>
+                {/* Terms and Privacy Bulk */}
+                <div className="flex items-start gap-3 mt-6 mb-4 bg-white/5 p-4 rounded-xl border border-white/10">
+                  <div className="flex items-center h-5 mt-0.5">
+                    <input
+                      id="termsBulk"
+                      type="checkbox"
+                      checked={termsAccepted}
+                      onChange={(e) => setTermsAccepted(e.target.checked)}
+                      className="w-4 h-4 rounded bg-black/40 border-white/20 text-primary focus:ring-primary/50 focus:ring-2 cursor-pointer"
+                      disabled={isBulkUploading}
+                    />
+                  </div>
+                  <label htmlFor="termsBulk" className="text-sm text-gray-300 cursor-pointer">
+                    He leído y acepto la <a href="/privacy" target="_blank" className="text-primary hover:underline">Política de Privacidad</a> y consiento que este contenido sea alojado y procesado por plataformas de terceros de forma temporal o permanente.
+                  </label>
+                </div>
+
               </div>
             </div>
           )}
