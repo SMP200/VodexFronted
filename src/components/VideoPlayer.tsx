@@ -69,10 +69,10 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [partDuration, setPartDuration] = useState(0);
-  
+
   const initialVolume = typeof window !== 'undefined' ? parseFloat(localStorage.getItem('user_volume') || '1') : 1;
   const [volume, setVolume] = useState(initialVolume);
-  
+
   const [isMuted, setIsMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
@@ -135,7 +135,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
           setStreamType('proxy');
           setQualityLabel('Stream');
         }
-        
+
         // Restore progress
         try {
           const session = await safeGetSession();
@@ -171,8 +171,8 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
               }
             }
           }
-        } catch (err) {}
-        
+        } catch (err) { }
+
       } catch (err) {
         setError('Error al conectar con el servidor. ¿Está el backend corriendo?');
       } finally {
@@ -205,19 +205,19 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
       if (!v) return;
       const progress_sec = partOffset + v.currentTime;
       if (progress_sec <= 0) return;
-      
+
       try {
         const session = await safeGetSession();
         if (!session) return;
         await fetch(`${API_URL}/api/progress/${videoId}`, {
           method: 'POST',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.access_token}` 
+            Authorization: `Bearer ${session.access_token}`
           },
           body: JSON.stringify({ progress_sec })
         });
-      } catch (e) {}
+      } catch (e) { }
     }, 5000);
     return () => clearInterval(interval);
   }, [isPlaying, videoId, partOffset, getActiveVideo]);
@@ -285,7 +285,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
   // ── PRELOADING LOGIC (Double Buffering) ──
   const checkPreload = (v: HTMLVideoElement) => {
     if (!isMultiPart) return;
-    
+
     // Check if we are near the end of the current part (e.g., 8 seconds)
     if (v.duration - v.currentTime < 8) {
       const nextIndex = currentPartIndex + 1;
@@ -307,7 +307,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
   // ── Video event handlers ──
   const handleTimeUpdate = (player: 'A' | 'B') => {
     if (activePlayer !== player) return; // Ignore events from inactive player
-    
+
     const v = player === 'A' ? videoRefA.current : videoRefB.current;
     if (!v) return;
     setCurrentTime(v.currentTime);
@@ -337,18 +337,18 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
 
     const v = player === 'A' ? videoRefA.current : videoRefB.current;
     if (!v) return;
-    
+
     // Ensure volume is synced when metadata loads (browser might reset it)
     v.volume = volume;
     v.muted = volume === 0 || isMuted;
     v.playbackRate = playbackRate;
-    
+
     setPartDuration(v.duration);
     setIsBuffering(false);
 
     if (switchingPartRef.current) {
       switchingPartRef.current = false;
-      v.play().catch(() => {});
+      v.play().catch(() => { });
       setIsPlaying(true);
       return;
     }
@@ -362,7 +362,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
             body: JSON.stringify({ progress_sec: 0 })
-          }).catch(() => {});
+          }).catch(() => { });
         }
       });
     }
@@ -374,19 +374,19 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     if (isMultiPart && currentPartIndex < parts.length - 1) {
       const nextIndex = currentPartIndex + 1;
       console.log(`▶️ [Double Buffer] Seamless switch to part ${nextIndex + 1}`);
-      
+
       const nextPlayer = activePlayer === 'A' ? 'B' : 'A';
       const nextV = nextPlayer === 'A' ? videoRefA.current : videoRefB.current;
-      
+
       // Instantly switch and play
       if (nextV) {
         nextV.currentTime = 0;
-        nextV.play().catch(() => {});
+        nextV.play().catch(() => { });
       }
-      
+
       setActivePlayer(nextPlayer);
       setCurrentTime(0);
-      
+
       // Cleanup the old player
       if (player === 'A') {
         setStreamUrlA(null);
@@ -398,7 +398,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
 
     setIsPlaying(false);
     setShowControls(true);
-    
+
     try {
       const session = await safeGetSession();
       if (session) {
@@ -408,7 +408,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
           body: JSON.stringify({ progress_sec: 0 })
         });
       }
-    } catch (e) {}
+    } catch (e) { }
 
     onEnded?.();
   };
@@ -463,7 +463,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
       const partDur = parts[i].duration_sec || 0;
       if (accumulated + partDur > clampedTarget || i === parts.length - 1) {
         const seekWithin = clampedTarget - accumulated;
-        
+
         if (i === currentPartIndex) {
           const v = getActiveVideo();
           if (v) v.currentTime = seekWithin;
@@ -471,7 +471,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
           // Hard seek to a different part (breaks preloading flow, normal buffering applies)
           switchingPartRef.current = true;
           preloadedPartRef.current = i; // Prevent auto-preloading immediately
-          
+
           if (activePlayer === 'A') {
             setStreamUrlA(buildStreamUrl(parts[i].part_number));
             setPartIndexA(i);
@@ -482,7 +482,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
             setStreamUrlA(null);
           }
           setCurrentTime(0);
-          
+
           const trySeek = () => {
             const v = getActiveVideo();
             if (v && v.readyState >= 1) {
@@ -532,7 +532,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     if (!rect) return;
     const fraction = (e.clientX - rect.left) / rect.width;
     const targetGlobalTime = fraction * totalDuration;
-    
+
     seekToGlobalTime(targetGlobalTime);
     resetControlsTimer();
   };
@@ -557,7 +557,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
     if (!streamUrl) return null;
     const isActive = activePlayer === player;
     const ref = player === 'A' ? videoRefA : videoRefB;
-    
+
     return (
       <video
         ref={ref}
@@ -631,9 +631,8 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
 
       {(streamUrlA || streamUrlB) && !error && (
         <div
-          className={`absolute inset-0 flex flex-col justify-end transition-opacity duration-300 pointer-events-none z-40 ${
-            showControls ? 'opacity-100' : 'opacity-0'
-          }`}
+          className={`absolute inset-0 flex flex-col justify-end transition-opacity duration-300 pointer-events-none z-40 ${showControls ? 'opacity-100' : 'opacity-0'
+            }`}
         >
           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent pointer-events-none" />
 
@@ -650,11 +649,10 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
               )}
             </div>
             {qualityLabel && (
-              <span className={`px-2.5 py-1 rounded-full text-xs font-bold tracking-wide flex items-center gap-1.5 flex-shrink-0 ${
-                streamType === 'redirect'
+              <span className={`px-2.5 py-1 rounded-full text-xs font-bold tracking-wide flex items-center gap-1.5 flex-shrink-0 ${streamType === 'redirect'
                   ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
                   : 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
-              }`}>
+                }`}>
                 {streamType === 'redirect' ? <Zap className="w-3 h-3" /> : <Radio className="w-3 h-3" />}
                 {qualityLabel}
               </span>
@@ -778,9 +776,8 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
                       <button
                         key={rate}
                         onClick={() => changePlaybackRate(rate)}
-                        className={`w-full text-left px-3 py-1.5 text-sm transition-colors hover:bg-white/5 ${
-                          playbackRate === rate ? 'text-violet-400 font-bold' : 'text-gray-300'
-                        }`}
+                        className={`w-full text-left px-3 py-1.5 text-sm transition-colors hover:bg-white/5 ${playbackRate === rate ? 'text-violet-400 font-bold' : 'text-gray-300'
+                          }`}
                       >
                         {rate === 1 ? 'Normal' : `${rate}x`}
                         {playbackRate === rate && <span className="float-right text-violet-400">✓</span>}
