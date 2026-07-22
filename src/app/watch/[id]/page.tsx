@@ -150,7 +150,11 @@ function WatchContent() {
   const currentIndexInOrder = playbackOrderRef.current.indexOf(videoId);
 
   const goToVideo = (id: string) => {
-    router.push(`/watch/${id}?list=${listId}&shuffle=${isShuffleMode}`);
+    let url = `/watch/${id}`;
+    if (listId && listId !== 'null') {
+      url += `?list=${listId}&shuffle=${isShuffleMode}`;
+    }
+    router.push(url);
   };
 
   const handlePrev = () => {
@@ -177,7 +181,13 @@ function WatchContent() {
         playbackOrderRef.current = nonBlocked.map((v) => v.id);
       }
     }
-    router.replace(`/watch/${videoId}?list=${listId}&shuffle=${newShuffle}`, { scroll: false });
+    let url = `/watch/${videoId}`;
+    if (listId && listId !== 'null') {
+      url += `?list=${listId}&shuffle=${newShuffle}`;
+    } else {
+      url += `?shuffle=${newShuffle}`;
+    }
+    router.replace(url, { scroll: false });
   };
 
   const handleVideoEnd = () => {
