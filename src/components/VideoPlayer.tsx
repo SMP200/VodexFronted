@@ -231,7 +231,7 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
         v.playbackRate = playbackRate;
       }
     });
-  }, [volume, isMuted, playbackRate]);
+  }, [volume, isMuted, playbackRate, streamUrlA, streamUrlB]);
 
   // ── Keyboard shortcuts ──
   useEffect(() => {
@@ -337,6 +337,12 @@ export default function VideoPlayer({ videoId, title, isCached, onEnded, autoPla
 
     const v = player === 'A' ? videoRefA.current : videoRefB.current;
     if (!v) return;
+    
+    // Ensure volume is synced when metadata loads (browser might reset it)
+    v.volume = volume;
+    v.muted = volume === 0 || isMuted;
+    v.playbackRate = playbackRate;
+    
     setPartDuration(v.duration);
     setIsBuffering(false);
 
